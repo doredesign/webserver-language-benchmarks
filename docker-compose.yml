@@ -1,0 +1,176 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: benchmark-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: benchmark
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - benchmark-network
+
+  rust-server:
+    build:
+      context: ./rust-server
+      dockerfile: Dockerfile
+    container_name: rust-server
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/benchmark
+      PORT: 8080
+      RUST_LOG: info
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    networks:
+      - benchmark-network
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 1G
+        reservations:
+          cpus: '1'
+          memory: 512M
+
+  go-server:
+    build:
+      context: ./go-server
+      dockerfile: Dockerfile
+    container_name: go-server
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/benchmark?sslmode=disable
+      PORT: 8081
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    networks:
+      - benchmark-network
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 1G
+        reservations:
+          cpus: '1'
+          memory: 512M
+
+  rails-server:
+    build:
+      context: ./rails-server
+      dockerfile: Dockerfile
+    container_name: rails-server
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/benchmark
+      PORT: 8082
+      RAILS_ENV: production
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: benchmark
+      RAILS_MAX_THREADS: 20
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8082/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    networks:
+      - benchmark-network
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 1G
+        reservations:
+          cpus: '1'
+          memory: 512M
+
+  node-server:
+    build:
+      context: ./node-server
+      dockerfile: Dockerfile
+    container_name: node-server
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/benchmark
+      PORT: 8083
+      NODE_ENV: production
+    ports:
+      - "8083:8083"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8083/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    networks:
+      - benchmark-network
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 1G
+        reservations:
+          cpus: '1'
+          memory: 512M
+
+  benchmark:
+    build:
+      context: ./benchmark
+      dockerfile: Dockerfile
+    container_name: benchmark-tool
+    depends_on:
+      rust-server:
+        condition: service_healthy
+      go-server:
+        condition: service_healthy
+      rails-server:
+        condition: service_healthy
+      node-server:
+        condition: service_healthy
+    networks:
+      - benchmark-network
+    profiles:
+      - benchmark
+    # Can override with: docker-compose run benchmark ./bench -n 5000 -c 500
+
+networks:
+  benchmark-network:
+    driver: bridge
+
+volumes:
+  postgres_data:

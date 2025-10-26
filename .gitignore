@@ -1,0 +1,25 @@
+# Rust
+rust-server/target/
+rust-server/Cargo.lock
+
+# Go
+go-server/go.sum
+benchmark/go.sum
+benchmark/bench
+
+# Environment
+.env
+
+# Docker
+*.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
